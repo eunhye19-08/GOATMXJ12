@@ -33,6 +33,7 @@ const btnRestart = document.getElementById('btn-restart');
 const btnPause = document.getElementById('btn-pause');
 const btnResume = document.getElementById('btn-resume');
 const btnSound = document.getElementById('btn-sound');
+const btnResetHighscore = document.getElementById('btn-reset-highscore');
 const gameContainer = document.getElementById('game-container');
 
 // --- 2. 사운드 매니저 (웹 오디오 API 신디사이저) ---
@@ -1515,6 +1516,13 @@ function gameLoop() {
     gameState.score += gameState.speed * 0.04 * (gameState.doubleScoreTime > 0 ? 2 : 1);
     scoreVal.innerText = gameState.score.toFixed(3);
 
+    // 실시간 최고기록 갱신 감지 및 화면 동기화
+    if (gameState.score > gameState.highscore) {
+      gameState.highscore = gameState.score;
+      highscoreVal.innerText = gameState.highscore.toFixed(3);
+      menuHighscore.innerText = gameState.highscore.toFixed(3);
+    }
+
     // 버프 타이머 업데이트
     if (gameState.doubleScoreTime > 0) {
       gameState.doubleScoreTime -= 16.67; // 60fps 기준 매프레임 16.7ms 감산
@@ -1621,6 +1629,13 @@ function gameLoop() {
           const finalEarned = earnedPoints * (gameState.doubleScoreTime > 0 ? 2 : 1);
           gameState.score += finalEarned;
           scoreVal.innerText = gameState.score.toFixed(3);
+
+          // 실시간 최고기록 갱신 감지 및 화면 동기화
+          if (gameState.score > gameState.highscore) {
+            gameState.highscore = gameState.score;
+            highscoreVal.innerText = gameState.highscore.toFixed(3);
+            menuHighscore.innerText = gameState.highscore.toFixed(3);
+          }
           
           const label = gameState.doubleScoreTime > 0 ? `+${finalEarned} (2X)` : popupText;
           scorePopups.push(new ScorePopup(label, player.x + 10, player.y - 10, '#f57f17'));
@@ -1733,6 +1748,25 @@ btnSound.addEventListener('click', (e) => {
   e.stopPropagation();
   sounds.toggleMute();
 });
+
+if (btnResetHighscore) {
+  btnResetHighscore.addEventListener('click', (e) => {
+    e.stopPropagation();
+    gameState.highscore = 0;
+    localStorage.setItem('hamster_highscore', '0.000');
+    highscoreVal.innerText = '0.000';
+    menuHighscore.innerText = '0.000';
+    
+    // 비동기 피드백 연출
+    const originalText = btnResetHighscore.innerHTML;
+    btnResetHighscore.innerHTML = '초기화됨 ✔';
+    btnResetHighscore.style.backgroundColor = '#ec4899'; // 핑크 계열 어울리는 피드백 색상
+    setTimeout(() => {
+      btnResetHighscore.innerHTML = originalText;
+      btnResetHighscore.style.backgroundColor = ''; // 기본 스타일 복원
+    }, 1200);
+  });
+}
 
 // 초기화 시 로컬스토리지에서 랭킹을 가져와 출력
 highscoreVal.innerText = gameState.highscore.toFixed(3);
