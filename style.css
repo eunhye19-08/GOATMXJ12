@@ -220,82 +220,193 @@ canvas {
 }
 
 .hamster-illustration {
-  width: 120px;
-  height: 120px;
+  width: 90px;
+  height: 90px;
   background-color: #ffb74d;
   border-radius: 50% 50% 45% 45%;
   position: relative;
-  margin: 16px 0;
+  margin: 8px 0;
   border: 4px solid #fff3e0;
-  box-shadow: 0 8px 16px rgba(230, 124, 0, 0.15);
+  box-shadow: 0 6px 12px rgba(230, 124, 0, 0.15);
   animation: hamsterWiggle 2s infinite ease-in-out;
 }
 
 .hamster-illustration::before {
   content: '';
   position: absolute;
-  top: 15px;
-  left: 20px;
-  width: 25px;
-  height: 25px;
+  top: 10px;
+  left: 15px;
+  width: 20px;
+  height: 20px;
   background-color: #ffe0b2;
   border-radius: 50%;
-  border: 3px solid #ffb74d;
+  border: 2px solid #ffb74d;
 }
 
 .hamster-illustration::after {
   content: '';
   position: absolute;
-  top: 15px;
-  right: 20px;
-  width: 25px;
-  height: 25px;
+  top: 10px;
+  right: 15px;
+  width: 20px;
+  height: 20px;
   background-color: #ffe0b2;
   border-radius: 50%;
-  border: 3px solid #ffb74d;
+  border: 2px solid #ffb74d;
 }
 
 .hamster-face {
   position: absolute;
-  top: 45px;
+  top: 32px;
   width: 100%;
-  height: 40px;
+  height: 30px;
 }
 
 .hamster-eye-left, .hamster-eye-right {
   position: absolute;
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
   background-color: #2d4a3e;
   border-radius: 50%;
 }
 
-.hamster-eye-left { left: 35px; }
-.hamster-eye-right { right: 35px; }
+.hamster-eye-left { left: 25px; }
+.hamster-eye-right { right: 25px; }
 
 .hamster-nose {
   position: absolute;
-  top: 15px;
+  top: 10px;
   left: 50%;
   transform: translateX(-50%);
-  width: 12px;
-  height: 8px;
+  width: 10px;
+  height: 6px;
   background-color: #ff8a80;
-  border-radius: 4px;
+  border-radius: 3px;
 }
 
 .hamster-cheek-left, .hamster-cheek-right {
   position: absolute;
-  top: 16px;
-  width: 16px;
-  height: 12px;
+  top: 12px;
+  width: 12px;
+  height: 9px;
   background-color: #ff8a80;
   border-radius: 50%;
   opacity: 0.6;
 }
 
-.hamster-cheek-left { left: 20px; }
-.hamster-cheek-right { right: 20px; }
+.hamster-cheek-left { left: 14px; }
+.hamster-cheek-right { right: 14px; }
+
+/* 아이템 도감 설명 UI */
+.item-guide-container {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin: 12px 0;
+  width: 100%;
+  max-width: 540px;
+}
+
+@media (max-width: 580px) {
+  .item-guide-container {
+    flex-direction: column;
+    gap: 6px;
+    max-width: 280px;
+  }
+}
+
+.item-guide-card {
+  background: rgba(255, 255, 255, 0.85);
+  border: 2px solid #e2ebd5;
+  border-radius: 14px;
+  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.03);
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.item-guide-card:hover {
+  transform: translateY(-2px);
+  border-color: #a5d6a7;
+}
+
+.item-guide-card .item-info {
+  text-align: left;
+}
+
+.item-guide-card .item-name {
+  font-family: var(--font-game);
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #2E7D32;
+  margin-bottom: 1px;
+  line-height: 1;
+}
+
+.item-guide-card .item-effect {
+  font-size: 0.7rem;
+  color: #555;
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* CSS로 그리는 아이템 가이드 아이콘 */
+.guide-icon {
+  width: 24px;
+  height: 24px;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.guide-icon-seed {
+  background: #7f8c8d;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  transform: rotate(-15deg);
+  border: 1.5px solid #4a5556;
+}
+.guide-icon-seed::after {
+  content: '';
+  position: absolute;
+  top: 15%;
+  left: 20%;
+  width: 60%;
+  height: 70%;
+  background: #fffde7;
+  border-radius: 50%;
+  opacity: 0.8;
+}
+
+.guide-icon-acorn {
+  background: #d35400;
+  border-radius: 30% 30% 50% 50% / 30% 30% 70% 70%;
+  border: 1.5px solid #5c3317;
+}
+.guide-icon-acorn::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: 0;
+  width: 24px;
+  height: 10px;
+  background: #8d4f24;
+  border-radius: 8px 8px 3px 3px;
+  border: 1.5px solid #3e2723;
+}
+
+.guide-icon-golden {
+  background: #ffeb3b;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  border: 1.5px solid #e65100;
+  animation: shinePulse 1s infinite alternate;
+  box-shadow: 0 0 8px rgba(255, 235, 59, 0.8);
+}
+@keyframes shinePulse {
+  0% { transform: scale(0.95); box-shadow: 0 0 4px rgba(255, 235, 59, 0.6); }
+  100% { transform: scale(1.1); box-shadow: 0 0 12px rgba(255, 235, 59, 1); }
+}
 
 /* 모바일 전용 터치 안내 */
 .touch-hint {

@@ -236,8 +236,8 @@ const sounds = new SoundManager();
 let gameState = {
   active: false,
   paused: false,
-  score: 0,
-  highscore: parseInt(localStorage.getItem('hamster_highscore') || '0', 10),
+  score: 0.000,
+  highscore: parseFloat(localStorage.getItem('hamster_highscore') || '0.000'),
   distanceScore: 0,
   speed: 5.5,
   maxSpeed: 12,
@@ -246,6 +246,7 @@ let gameState = {
   shakeForce: 0,      // 화면 흔들림 강도
   timeElapsed: 0,     // 게임 진행 시간 프레임 단위
   nextSpawnDist: 300, // 다음 오브젝트 생성까지 남은 거리
+  deathCause: 'collision', // 사망 원인 ('collision' 또는 'fall')
 };
 
 // --- 4. 캐릭터 클래스 (플레이어 햄스터) ---
@@ -319,9 +320,13 @@ class Hamster {
         }
       }
     } else {
-      // 구멍 위에 있을 때 바닥 이하로 떨어지면 게임오버 트리거
-      if (this.y > CANVAS_HEIGHT) {
-        triggerGameOver();
+      // 구멍 위에 있고 발이 ground 레벨보다 아래로 내려갈 때
+      const groundLevel = 380 - this.height;
+      if (this.y >= groundLevel) {
+        // 즉시 게임오버(낙사) 트리거!
+        if (gameState.active && !this.isDead) {
+          triggerGameOver('fall');
+        }
       }
     }
   }
@@ -334,21 +339,12 @@ class Hamster {
     const centerY = this.y + this.height / 2;
     ctx.translate(centerX, centerY);
 
-    if (this.rotation > 0) {
+    // 낙사 중이거나 2단 점프 중일 때 회전 애니메이션 적용
+    if (this.isDead && gameState.deathCause === 'fall') {
+      this.rotation += 0.05; // 부드럽게 한바퀴 돌며 아래로 떨어짐
       ctx.rotate(this.rotation);
-    }
-
-    // 황금 씨앗(점수 2배) 활성화 시 은은한 노란색 아우라 렌더링
-    if (gameState.doubleScoreTime > 0 && !this.isDead) {
-      ctx.beginPath();
-      ctx.arc(0, 0, this.width * 0.7, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(255, 235, 59, ${0.15 + Math.sin(this.animFrame) * 0.08})`;
-      ctx.fill();
-      
-      // 스파클링 아우라 선
-      ctx.strokeStyle = `rgba(255, 152, 0, ${0.4 + Math.sin(this.animFrame) * 0.2})`;
-      ctx.lineWidth = 2;
-      ctx.stroke();
+    } else if (this.rotation > 0) {
+      ctx.rotate(this.rotation);
     }
 
     // --- 통통한 햄스터 몸통 드로잉 ---
@@ -489,14 +485,6 @@ class ParallaxBackground {
 
     // 미학적인 파스텔톤 나무 및 꽃 무작위 분포 리스트
     this.flowers = [];
-    for (let i = 0; i < 15; i++) {
-      this.flowers.push({
-        x: Math.random() * CANVAS_WIDTH * 2,
-        type: Math.random() < 0.5 ? 'flower' : 'mushroom',
-        color: ['#ff8a80', '#ffb74d', '#ea90eb', '#81c784'][Math.floor(Math.random() * 4)],
-        size: 5 + Math.random() * 6
-      });
-    }
   }
 
   update(speed) {
@@ -510,14 +498,6 @@ class ParallaxBackground {
     this.farHillsOffset = (this.farHillsOffset + speed * 0.08) % CANVAS_WIDTH;
     this.midForestOffset = (this.midForestOffset + speed * 0.22) % CANVAS_WIDTH;
     this.nearBushesOffset = (this.nearBushesOffset + speed * 0.55) % CANVAS_WIDTH;
-
-    // 바닥 장식물 이동
-    this.flowers.forEach(item => {
-      item.x -= speed;
-      if (item.x < -50) {
-        item.x = CANVAS_WIDTH + 50 + Math.random() * 100;
-      }
-    });
   }
 
   draw() {
@@ -601,109 +581,103 @@ class ParallaxBackground {
 
   // 지면 및 지면 데코레이션(꽃, 버섯 등) 그리기
   drawGround() {
-    // 6. 단단한 흙바닥 및 잔디면 그리기
     const groundY = 380;
     const groundHeight = 100;
 
-    // 구멍(pit) 구간을 파악하기 위해 현재 활성화된 구멍이 있는가 체크
-    const activePits = obstacles.filter(o => o.type === 'pit');
+    // 현재 화면에 있는 구멍(pit)들을 가져와 X축 기준으로 정렬합니다.
+    const activePits = obstacles.filter(o => o.type === 'pit').sort((a, b) => a.x - b.x);
 
-    // 일반 연속 지면 드로잉
-    ctx.fillStyle = '#8d6e63'; // 파스텔 브라운 흙층
-    ctx.fillRect(0, groundY, CANVAS_WIDTH, groundHeight);
+    // 1. 구멍이 있는 구간을 비우고, 디테일이 살아있는 조각 지면을 드로잉합니다.
+    let currentX = 0;
 
-    // 최상단 녹색 잔디띠
-    ctx.fillStyle = '#4caf50'; // 풍성한 초록색
-    ctx.fillRect(0, groundY, CANVAS_WIDTH, 14);
+    const drawGroundSegment = (startX, endX) => {
+      if (startX >= endX) return;
 
-    // 구멍 장애물 렌더링을 위해 구멍 부분만 투명하게 지워버리기
-    activePits.forEach(pit => {
-      if (pit.x + pit.width > 0 && pit.x < CANVAS_WIDTH) {
-        // 구멍 구간의 투명도 뚫기
+      // 흙 몸체 (Warm brown)
+      ctx.fillStyle = '#8d6e63';
+      ctx.fillRect(startX, groundY, endX - startX, groundHeight);
+
+      // 초록색 잔디밭 몸체
+      ctx.fillStyle = '#4caf50';
+      ctx.fillRect(startX, groundY, endX - startX, 14);
+
+      // 잔디 윗면 한줄 밝은 풋사과빛 하이라이트 디테일
+      ctx.fillStyle = '#a5d6a7';
+      ctx.fillRect(startX, groundY, endX - startX, 3);
+
+      // 흙속의 자갈 무늬들 배치
+      ctx.fillStyle = '#795548'; // 더 어두운 갈색 자갈
+      for (let xPos = startX + 15; xPos < endX - 10; xPos += 60) {
+        // 일정한 패턴이지만 위치에 변칙을 주는 자갈
+        const jitterY = (xPos % 25);
+        ctx.fillRect(xPos, groundY + 25 + jitterY, 8, 5);
+        ctx.fillRect(xPos + 20, groundY + 60 - jitterY * 0.5, 5, 5);
+      }
+
+      // 왼쪽 낭떠러지 끝부분 (startX > 0 일 때 - 즉 절벽 시작!)
+      if (startX > 0) {
         ctx.save();
-        // 구멍 배경 (하늘 및 멀리 깊은 절벽 표현)
-        ctx.fillStyle = '#212121'; // 어두운 낭떠러지 속살
-        ctx.fillRect(pit.x, groundY, pit.width, groundHeight);
-        
-        // 절벽 양 단면 라인 처리
-        ctx.fillStyle = '#5d4037';
-        ctx.fillRect(pit.x - 4, groundY, 4, groundHeight);
-        ctx.fillRect(pit.x + pit.width, groundY, 4, groundHeight);
+        // 절벽 수직 안쪽 어두운 그림자 처리
+        const leftGrad = ctx.createLinearGradient(startX, groundY, startX + 12, groundY);
+        leftGrad.addColorStop(0, 'rgba(0, 0, 0, 0.45)');
+        leftGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = leftGrad;
+        ctx.fillRect(startX, groundY, 12, groundHeight);
 
-        // 함정 입구 안내 경고판
-        ctx.fillStyle = '#ffb74d';
+        // 잔디 끝자락을 부드럽게 둥글게 깎아 입체감 형성
+        ctx.fillStyle = '#2E7D32'; // 더 어두운 녹색 디테일
         ctx.beginPath();
-        ctx.moveTo(pit.x - 20, groundY - 25);
-        ctx.lineTo(pit.x - 5, groundY - 25);
-        ctx.lineTo(pit.x - 12, groundY - 10);
-        ctx.closePath();
+        ctx.arc(startX, groundY + 7, 7, -Math.PI / 2, Math.PI / 2, true);
         ctx.fill();
-        ctx.strokeStyle = '#d32f2f';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-
         ctx.restore();
       }
-    });
 
-    // 지면에 자연스럽게 스크롤링되는 풀, 야생 버섯, 민들레 그리기
-    this.flowers.forEach(flower => {
-      // 구멍이 있는 구간에 서 있을 때는 그리지 않음
-      const isInsideAnyPit = activePits.some(pit => flower.x >= pit.x && flower.x <= pit.x + pit.width);
-      if (isInsideAnyPit) return;
-
-      if (flower.x > -20 && flower.x < CANVAS_WIDTH + 20) {
+      // 오른쪽 낭떠러지 끝부분 (endX < CANVAS_WIDTH 일 때 - 즉 절벽 시작!)
+      if (endX < CANVAS_WIDTH) {
         ctx.save();
-        ctx.translate(flower.x, groundY);
+        // 절벽 수직 안쪽 어두운 그림자 처리
+        const rightGrad = ctx.createLinearGradient(endX - 12, groundY, endX, groundY);
+        rightGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        rightGrad.addColorStop(1, 'rgba(0, 0, 0, 0.45)');
+        ctx.fillStyle = rightGrad;
+        ctx.fillRect(endX - 12, groundY, 12, groundHeight);
 
-        if (flower.type === 'flower') {
-          // 꽃 그리기
-          // 줄기
-          ctx.strokeStyle = '#66bb6a';
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.lineTo(0, -14);
-          ctx.stroke();
-
-          // 꽃잎
-          ctx.fillStyle = flower.color;
-          ctx.beginPath();
-          ctx.arc(-5, -14, 4, 0, Math.PI * 2);
-          ctx.arc(5, -14, 4, 0, Math.PI * 2);
-          ctx.arc(0, -19, 4, 0, Math.PI * 2);
-          ctx.arc(0, -9, 4, 0, Math.PI * 2);
-          ctx.fill();
-
-          // 수술
-          ctx.fillStyle = '#fff9c4';
-          ctx.beginPath();
-          ctx.arc(0, -14, 3, 0, Math.PI * 2);
-          ctx.fill();
-        } else {
-          // 광대버섯 그리기
-          // 대 (기둥)
-          ctx.fillStyle = '#f5f5f5';
-          ctx.fillRect(-3, -10, 6, 10);
-
-          // 갓 (모자)
-          ctx.fillStyle = '#ef5350'; // 이쁜 빨강
-          ctx.beginPath();
-          ctx.arc(0, -9, 7, Math.PI, 0, false);
-          ctx.closePath();
-          ctx.fill();
-
-          // 버섯 점박이들
-          ctx.fillStyle = 'white';
-          ctx.beginPath();
-          ctx.arc(-3, -12, 1.5, 0, Math.PI * 2);
-          ctx.arc(3, -11, 1, 0, Math.PI * 2);
-          ctx.arc(0, -14, 1.2, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        // 잔디 끝자락을 부드럽게 둥글게 깎아 입체감 형성
+        ctx.fillStyle = '#2E7D32';
+        ctx.beginPath();
+        ctx.arc(endX, groundY + 7, 7, -Math.PI / 2, Math.PI / 2, false);
+        ctx.fill();
         ctx.restore();
       }
+    };
+
+    // 구멍이 생길 때마다 분할 드로잉하여 구멍 속에는 바닥이 렌더링되지 않도록 보장
+    activePits.forEach(pit => {
+      // 1-1. 구멍 직전까지 바닥 드로잉
+      drawGroundSegment(currentX, pit.x);
+
+      // 1-2. 구멍 밑 검은 낭떠러지 심연 배경 렌더링
+      ctx.save();
+      ctx.fillStyle = '#212121'; // 깊고 어두운 심연색
+      ctx.fillRect(pit.x, groundY, pit.width, groundHeight);
+
+      // 절벽 안쪽 위험한 느낌의 붉은 풀뿌리나 가시 묘사
+      ctx.strokeStyle = 'rgba(211, 47, 47, 0.5)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(pit.x, groundY);
+      ctx.quadraticCurveTo(pit.x + 10, groundY + 30, pit.x + 5, groundY + 60);
+      ctx.moveTo(pit.x + pit.width, groundY);
+      ctx.quadraticCurveTo(pit.x + pit.width - 10, groundY + 30, pit.x + pit.width - 5, groundY + 60);
+      ctx.stroke();
+      ctx.restore();
+
+      currentX = pit.x + pit.width;
     });
+
+    // 1-3. 마지막 구멍부터 화면 오른쪽 끝까지 남은 바닥 드로잉
+    drawGroundSegment(currentX, CANVAS_WIDTH);
+
   }
 }
 
@@ -738,7 +712,14 @@ class Obstacle {
       this.y = 380 - this.height;
     } else if (this.type === 'pit') {
       // 구멍은 위쪽 충돌이 아니라 빠지는 특수 판정
-      this.width = 75;
+      // 초반에는 짧은 간격(폭 72px), 점차 거리가 늘어나거나 속도가 오르면 긴 간격(폭 92px ~ 115px)으로 낭떠러지 폭 조정!
+      let pitWidth = 72;
+      if (gameState.distanceScore > 1400) {
+        pitWidth = 115;
+      } else if (gameState.distanceScore > 800) {
+        pitWidth = 92;
+      }
+      this.width = pitWidth;
       this.height = 100;
       this.y = 380;
     }
@@ -751,35 +732,80 @@ class Obstacle {
 
   draw() {
     ctx.save();
+
+    // 1. 발밑 어두운 그림자 (Dark drop-shadow) - 낭떠러지 제외
+    if (this.type !== 'pit') {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+      ctx.beginPath();
+      ctx.ellipse(this.x + this.width / 2, this.y + this.height, this.width * 0.45, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     ctx.translate(this.x, this.y);
+
+    // 2. 장애물을 감싸는 이글거리는 빨간색 빛 아우라 (Glow) - 낭떠러지 제외
+    if (this.type !== 'pit') {
+      ctx.save();
+      // 이글거리며 주기적으로 밝기가 변하는 애니메이션 맥박 처리
+      const pulse = 0.5 + Math.sin(this.animState * 4) * 0.18;
+      const glowRadius = Math.max(this.width, this.height) * 1.0;
+      const glowGrad = ctx.createRadialGradient(
+        this.width / 2, this.height / 2, 5,
+        this.width / 2, this.height / 2, glowRadius
+      );
+      glowGrad.addColorStop(0, `rgba(239, 83, 80, ${pulse * 0.85})`);
+      glowGrad.addColorStop(0.4, `rgba(239, 83, 80, ${pulse * 0.45})`);
+      glowGrad.addColorStop(1, 'rgba(239, 83, 80, 0)');
+      
+      ctx.fillStyle = glowGrad;
+      ctx.beginPath();
+      ctx.arc(this.width / 2, this.height / 2, glowRadius * 1.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 추가로 장애물 전체 형태 테두리에 부드럽고 둥글게 빨간 번쩍임 링 덧그리기 (시인성 추가 극대화)
+      ctx.strokeStyle = `rgba(239, 83, 80, ${pulse})`;
+      ctx.lineWidth = 3 + Math.sin(this.animState * 4) * 1.5;
+      ctx.beginPath();
+      ctx.arc(this.width / 2, this.height / 2, glowRadius * 0.6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     if (this.type === 'stump') {
       // --- 나무 그루터기 드로잉 ---
-      // 몸체
-      ctx.fillStyle = '#a1887f';
+      // 진한 갈색 외곽선 몸체
+      ctx.strokeStyle = '#271510';
+      ctx.lineWidth = 3;
+      ctx.fillStyle = '#4e342e'; // 훨씬 어두운 진갈색 그루터기 몸체
       ctx.fillRect(0, 6, this.width, this.height - 6);
+      ctx.strokeRect(0, 6, this.width, this.height - 6);
       
       // 나이테 상단 단면 (타원)
       ctx.fillStyle = '#d7ccc8';
       ctx.beginPath();
       ctx.ellipse(this.width / 2, 6, this.width / 2, 6, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
 
-      // 디테일 나이테 원선
-      ctx.strokeStyle = '#8d6e63';
-      ctx.lineWidth = 1;
+      // 디테일 나이테 원선 (선명한 어두운 갈색)
+      ctx.strokeStyle = '#3e2723';
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.ellipse(this.width / 2, 6, this.width * 0.3, 4, 0, 0, Math.PI * 2);
       ctx.stroke();
 
-      // 뿌리 발뿌리 모양
-      ctx.fillStyle = '#a1887f';
+      // 뿌리 모양 (진하게 덧그리기)
+      ctx.fillStyle = '#4e342e';
+      ctx.strokeStyle = '#271510';
+      ctx.lineWidth = 3;
+
       ctx.beginPath();
       ctx.moveTo(0, this.height);
       ctx.quadraticCurveTo(-6, this.height, -4, this.height - 8);
       ctx.lineTo(0, this.height - 8);
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
 
       ctx.beginPath();
       ctx.moveTo(this.width, this.height);
@@ -787,30 +813,30 @@ class Obstacle {
       ctx.lineTo(this.width, this.height - 8);
       ctx.closePath();
       ctx.fill();
-
-      // 삐죽 자란 꼬마 초록잎
-      ctx.fillStyle = '#81c784';
-      ctx.beginPath();
-      ctx.ellipse(this.width * 0.8, -1, 6, 3, Math.PI / 4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#4caf50';
-      ctx.lineWidth = 1;
       ctx.stroke();
-      
+
       // 나뭇가지 줄기
-      ctx.strokeStyle = '#8d6e63';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#3e2723';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.moveTo(this.width * 0.7, 6);
       ctx.lineTo(this.width * 0.8, 1);
       ctx.stroke();
 
+      // 삐죽 자란 꼬마 초록잎 (선명한 녹색)
+      ctx.fillStyle = '#2e7d32';
+      ctx.beginPath();
+      ctx.ellipse(this.width * 0.8, -1, 6, 3, Math.PI / 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#1b5e20';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
     } else if (this.type === 'thorn') {
       // --- 가시덤불 드로잉 ---
-      ctx.strokeStyle = '#5d4037'; // 진한 갈색 가시선
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#271510'; // 대단히 진한 검갈색 덩굴선
+      ctx.lineWidth = 3.5;
 
-      // 엉클어진 덩굴 모양 루프선
       const points = [
         { x: 5, y: this.height - 5 },
         { x: 12, y: 10 },
@@ -828,12 +854,15 @@ class Obstacle {
       ctx.closePath();
       ctx.stroke();
 
-      // 안쪽 덤불 채움색
-      ctx.fillStyle = 'rgba(78, 52, 46, 0.2)';
+      // 안쪽 덤불 채움색 (위험해 보이는 진한 어두운 갈색)
+      ctx.fillStyle = 'rgba(62, 39, 35, 0.65)';
       ctx.fill();
 
-      // 날카로운 가시 침들 그리기
-      ctx.fillStyle = '#ef5350'; // 자극적인 빨강색 가시
+      // 날카로운 가시 침들 그리기 (새빨간 경고색 가시와 하얀 반사광 외곽선)
+      ctx.fillStyle = '#d32f2f'; // 새빨간색 가시
+      ctx.strokeStyle = '#ffffff'; // 하얀색 외곽선으로 시인성 극대화!
+      ctx.lineWidth = 1.2;
+
       const thorns = [
         { x: 12, y: 10, angle: -Math.PI/4 },
         { x: 25, y: 3, angle: -Math.PI/2 },
@@ -848,33 +877,39 @@ class Obstacle {
         ctx.rotate(t.angle);
         ctx.beginPath();
         ctx.moveTo(0, 0);
-        ctx.lineTo(-4, -8);
-        ctx.lineTo(4, -8);
+        ctx.lineTo(-5, -10);
+        ctx.lineTo(5, -10);
         ctx.closePath();
         ctx.fill();
+        ctx.stroke();
         ctx.restore();
       });
 
     } else if (this.type === 'cat') {
-      // --- 쿨쿨 잠자는 얼룩 아기 고양이 드로잉 ---
+      // --- 쿨쿨 잠자는 얼룩 아기 고양이 드로잉 (진한 아웃라인) ---
+      ctx.strokeStyle = '#1a0c02'; // 강력한 검정 외곽선
+      ctx.lineWidth = 3;
+
       // 동그랗게 웅크린 몸통
-      ctx.fillStyle = '#f5b041'; // 치즈색 뚱냥이
+      ctx.fillStyle = '#e67e22'; // 더욱 진한 치즈색 고양이
       ctx.beginPath();
       ctx.ellipse(this.width / 2, this.height - 18, this.width * 0.45, this.height * 0.45, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
 
       // 주황색 고양이 줄무늬 칠하기
-      ctx.fillStyle = '#e67e22';
+      ctx.fillStyle = '#a04000';
       ctx.beginPath();
       ctx.ellipse(this.width * 0.5, this.height - 20, 4, 12, Math.PI / 6, 0, Math.PI * 2);
       ctx.ellipse(this.width * 0.7, this.height - 22, 4, 10, -Math.PI / 6, 0, Math.PI * 2);
       ctx.fill();
 
       // 고양이 머리
-      ctx.fillStyle = '#f5b041';
+      ctx.fillStyle = '#e67e22';
       ctx.beginPath();
       ctx.arc(18, this.height - 18, 14, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
 
       // 뾰족한 고양이 귀 2개
       ctx.beginPath();
@@ -882,14 +917,16 @@ class Obstacle {
       ctx.lineTo(6, this.height - 40);
       ctx.lineTo(16, this.height - 30);
       ctx.closePath();
-      ctx.fillStyle = '#f5b041';
+      ctx.fillStyle = '#e67e22';
       ctx.fill();
+      ctx.stroke();
+
       ctx.beginPath();
       ctx.moveTo(8, this.height - 28);
       ctx.lineTo(8, this.height - 36);
       ctx.lineTo(13, this.height - 29);
       ctx.closePath();
-      ctx.fillStyle = '#ffc0bd'; // 귓속 핑크
+      ctx.fillStyle = '#ff8a80'; // 귓속 핑크
       ctx.fill();
 
       ctx.beginPath();
@@ -897,12 +934,13 @@ class Obstacle {
       ctx.lineTo(26, this.height - 41);
       ctx.lineTo(30, this.height - 27);
       ctx.closePath();
-      ctx.fillStyle = '#f5b041';
+      ctx.fillStyle = '#e67e22';
       ctx.fill();
+      ctx.stroke();
 
-      // 고양이 눈 (Zzz 느낌으로 감고 있음)
-      ctx.strokeStyle = '#2c3e50';
-      ctx.lineWidth = 1.5;
+      // 고양이 눈 (Zzz 느낌으로 감고 있음 - 진하게)
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.arc(12, this.height - 16, 2.5, 0, Math.PI, false); // 감은 눈 표정
       ctx.arc(22, this.height - 16, 2.5, 0, Math.PI, false);
@@ -915,13 +953,13 @@ class Obstacle {
       ctx.fill();
       
       // 빨간 작은 코
-      ctx.fillStyle = '#ff8a80';
+      ctx.fillStyle = '#d32f2f';
       ctx.beginPath();
-      ctx.arc(17, -11 + this.height - 1, 1.5, 0, Math.PI * 2);
+      ctx.arc(17, -11 + this.height - 1, 1.8, 0, Math.PI * 2);
       ctx.fill();
 
       // 등뒤로 말린 통통한 고양이 꼬리
-      ctx.strokeStyle = '#f5b041';
+      ctx.strokeStyle = '#e67e22';
       ctx.lineWidth = 8;
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -929,18 +967,26 @@ class Obstacle {
       ctx.quadraticCurveTo(this.width * 0.95, this.height - 26, this.width * 0.85, this.height - 32);
       ctx.stroke();
 
-      // 쿨쿨 자는 'Zzz' 만화 파티클 효과음
+      // 꼬리 테두리 한 줄
+      ctx.strokeStyle = '#1a0c02';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(this.width * 0.8, this.height - 14);
+      ctx.quadraticCurveTo(this.width * 0.95, this.height - 26, this.width * 0.85, this.height - 32);
+      ctx.stroke();
+
+      // 쿨쿨 자는 'Zzz' 만화 파티클 효과음 (선명한 하늘색)
       const zScale = Math.sin(this.animState) * 0.3 + 1;
       const zOffset = (this.animState * 20) % 50;
-      ctx.fillStyle = '#5dade2';
-      ctx.font = `bold ${Math.floor(8 * zScale)}px var(--font-game)`;
+      ctx.fillStyle = '#2980b9';
+      ctx.font = `bold ${Math.floor(10 * zScale)}px var(--font-game)`;
       ctx.fillText("Z", 15 - zOffset * 0.3, this.height - 44 - zOffset);
       ctx.fillText("z", 32 - zOffset * 0.2, this.height - 36 - zOffset * 0.7);
 
     } else if (this.type === 'pit') {
       // 낭떠러지 지형은 땅 밑을 자르는 형태이므로, 외부에 붉은색 풀뿌리 가닥들만 은은하게 처리
-      ctx.strokeStyle = 'rgba(211, 47, 47, 0.4)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(211, 47, 47, 0.7)';
+      ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.quadraticCurveTo(15, 20, 10, 45);
@@ -982,18 +1028,45 @@ class Item {
 
     ctx.save();
     
-    // 둥실둥실 위아래 움직임 추가
-    const floatOffset = Math.sin(this.animTime) * 4;
+    // 둥실둥실 귀엽고 탄력있는 위아래 움직임 추가 (Math.sin 적용)
+    const floatOffset = Math.sin(this.animTime * 1.5) * 6.5;
     ctx.translate(this.x + this.width / 2, this.y + this.height / 2 + floatOffset);
+
+    // --- 0. 주변 연한 노란색 또는 흰색 광택 효과 & 반짝임 이펙트 그리기 ---
+    ctx.save();
+    const glowRadius = 24 + Math.sin(this.animTime * 3) * 5;
+    const glowGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, glowRadius);
+    glowGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+    glowGrad.addColorStop(0.3, 'rgba(255, 253, 231, 0.8)');
+    glowGrad.addColorStop(0.7, 'rgba(255, 245, 157, 0.3)');
+    glowGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = glowGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, glowRadius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 반짝이는 별모양 스타(sparkle) 연출
+    ctx.fillStyle = '#ffffff';
+    const sparkleSize = 4 + Math.sin(this.animTime * 4.5) * 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -sparkleSize);
+    ctx.quadraticCurveTo(0, 0, sparkleSize, 0);
+    ctx.quadraticCurveTo(0, 0, 0, sparkleSize);
+    ctx.quadraticCurveTo(0, 0, -sparkleSize, 0);
+    ctx.quadraticCurveTo(0, 0, 0, -sparkleSize);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // 귀여운 둥근 연노랑 테두리선 추가
+    ctx.strokeStyle = '#fffde7';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 16, 0, Math.PI * 2);
+    ctx.stroke();
 
     if (this.type === 'seed') {
       // --- 1. 일반 해바라기씨 드로잉 ---
-      // 뒷그림자 광배 효과
-      ctx.beginPath();
-      ctx.arc(0, 0, 14, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255, 248, 225, 0.4)';
-      ctx.fill();
-
       // 씨앗 모양 (타원 뾰족)
       ctx.beginPath();
       ctx.moveTo(0, -12);
@@ -1028,12 +1101,6 @@ class Item {
 
     } else if (this.type === 'acorn') {
       // --- 2. 탐스러운 갈색 도토리 드로잉 ---
-      // 은은한 주황색 백그라운드 빛깔
-      ctx.beginPath();
-      ctx.arc(0, 0, 15, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255, 224, 178, 0.5)';
-      ctx.fill();
-
       // 도토리 본체 몸통
       ctx.beginPath();
       ctx.moveTo(-9, -2);
@@ -1237,37 +1304,37 @@ function handleSpawning() {
   if (gameState.nextSpawnDist <= 0) {
     const spawnDice = Math.random();
 
-    // 1. 일정 확률로 연속 아이템 아치 웨이브 (아름답게 휘어지는 코스 생성)
-    if (spawnDice < 0.45) {
-      const isGoldenSeedRound = Math.random() < 0.12; // 12% 확률로 점수 2배 파워업 출현
+    // 1. 일정 확률로 연속 아이템 아치 웨이브 (아름답게 휘어지는 코스 생성) - 확률을 45% -> 18%로 축소하여 점수 남발 방지!
+    if (spawnDice < 0.18) {
+      const isGoldenSeedRound = Math.random() < 0.05; // 5% 확률로 점수 2배 파워업 출현
       const patternType = Math.floor(Math.random() * 3);
       const startX = CANVAS_WIDTH + 50;
       
       if (patternType === 0) {
-        // 무지개 아치형 점프 권장형 아이템 곡선
-        const arcHeight = 120;
-        const totalItems = 5;
+        // 무지개 아치형 점프 권장형 아이템 곡선 (아이템 수를 5개 -> 3개로 축소!)
+        const arcHeight = 110;
+        const totalItems = 3;
         for (let i = 0; i < totalItems; i++) {
           const ratio = i / (totalItems - 1);
           // 포물선 수식: y = -4 * h * r * (r - 1)
           const localY = 320 - (4 * arcHeight * ratio * (1 - ratio));
-          const type = (isGoldenSeedRound && i === 2) ? 'golden' : (Math.random() < 0.2 ? 'acorn' : 'seed');
-          items.push(new Item(type, startX + i * 45, localY));
+          const type = (isGoldenSeedRound && i === 1) ? 'golden' : (Math.random() < 0.2 ? 'acorn' : 'seed');
+          items.push(new Item(type, startX + i * 55, localY));
         }
       } else if (patternType === 1) {
-        // 일자형 하늘길 라인
+        // 일자형 하늘길 라인 (아이템 수를 4개 -> 2개로 축소!)
         const lineY = Math.random() < 0.5 ? 200 : 280;
-        for (let i = 0; i < 4; i++) {
-          const type = (isGoldenSeedRound && i === 1) ? 'golden' : (Math.random() < 0.35 ? 'acorn' : 'seed');
-          items.push(new Item(type, startX + i * 45, lineY));
+        for (let i = 0; i < 2; i++) {
+          const type = (isGoldenSeedRound && i === 0) ? 'golden' : (Math.random() < 0.35 ? 'acorn' : 'seed');
+          items.push(new Item(type, startX + i * 55, lineY));
         }
       } else {
-        // 일직선 바닥 간식 길
-        for (let i = 0; i < 3; i++) {
-          items.push(new Item('seed', startX + i * 45, 330));
+        // 일직선 바닥 간식 길 (아이템 수를 3개 -> 2개로 축소!)
+        for (let i = 0; i < 2; i++) {
+          items.push(new Item('seed', startX + i * 55, 330));
         }
       }
-      gameState.nextSpawnDist = 200 + Math.random() * 180; // 생성 간격 딜레이 리셋
+      gameState.nextSpawnDist = 300 + Math.random() * 250; // 아이템 생성 후에는 더 먼 안전 거리를 두어 남발 억제
 
     } else {
       // 2. 장애물 소환 (종류별로 위험도가 다른 지형 및 동물 생성)
@@ -1282,15 +1349,20 @@ function handleSpawning() {
       const obs = new Obstacle(randType, startX);
       obstacles.push(obs);
 
-      // 보너스: 장애물 위에 뛰어 넘도록 권장하는 안전 가이드라인형 해바라기씨 배치
-      if (randType !== 'pit') {
+      // 보너스: 장애물 위에 뛰어 넘도록 권장하는 안전 가이드라인형 해바라기씨 배치 - 35% 확률로만 가끔 출현하도록 대폭 낮춤!
+      if (randType !== 'pit' && Math.random() < 0.35) {
         const itemY = randType === 'cat' ? 190 : 210;
         items.push(new Item('seed', startX + obs.width / 2 - 10, itemY));
       }
 
       // 속도가 빨라질수록 안전 거리를 더 넓혀 게임의 물리적 실현 가능성을 보장
       const speedModifier = gameState.speed * 25;
-      gameState.nextSpawnDist = 180 + speedModifier + Math.random() * 150;
+      if (randType === 'pit') {
+        // 낭떠러지(pit) 뒤에는 즉시 다음 장애물이 연달아 나와 낙사 콤보가 되지 않도록, 넉넉한 착지 안전거리(320px)를 무조건 보장합니다.
+        gameState.nextSpawnDist = 320 + speedModifier + Math.random() * 200;
+      } else {
+        gameState.nextSpawnDist = 185 + speedModifier + Math.random() * 140;
+      }
     }
   }
 }
@@ -1352,36 +1424,58 @@ function togglePause() {
 }
 
 // 게임오버 유도 및 최종 화면 연출
-function triggerGameOver() {
+function triggerGameOver(cause = 'collision') {
   if (player.isDead) return;
   
   player.isDead = true;
   gameState.active = false;
+  gameState.deathCause = cause;
   btnPause.classList.add('hidden');
 
-  // 화면 심한 떨림 및 빨간 피격 번쩍임 적용
-  gameState.shakeTime = 22;
-  gameState.shakeForce = 9;
+  if (cause === 'fall') {
+    // 낭떠러지로 낙사 시: 화면 흔들림 효과 적용하지 않음!
+    // 슬픈 낙하 가속도 및 사운드만 재생
+    player.vy = Math.max(player.vy, 3); // 확실히 아래 낭떠러지로 떨어져 내려감
+    sounds.playGameOver();
+    sounds.stopBgm();
+  } else {
+    // 일반 장애물 충돌 시: 기존 화면 심한 떨림 및 빨간 피격 번쩍임 적용
+    gameState.shakeTime = 22;
+    gameState.shakeForce = 9;
 
-  // 피격 빨간색 흙가루 파티클 대량 생성
-  spawnDustParticles(player.x + player.width / 2, player.y + player.height / 2, '#ef5350', 35);
-  spawnDustParticles(player.x + player.width / 2, player.y + player.height / 2, '#ffd54f', 15);
+    // 피격 빨간색 흙가루 파티클 대량 생성
+    spawnDustParticles(player.x + player.width / 2, player.y + player.height / 2, '#ef5350', 35);
+    spawnDustParticles(player.x + player.width / 2, player.y + player.height / 2, '#ffd54f', 15);
 
-  sounds.playGameOver();
-  sounds.stopBgm();
+    sounds.playGameOver();
+    sounds.stopBgm();
+  }
 
   // 최고 점수 갱신 처리
   if (gameState.score > gameState.highscore) {
     gameState.highscore = gameState.score;
-    localStorage.setItem('hamster_highscore', gameState.highscore.toString());
+    localStorage.setItem('hamster_highscore', gameState.highscore.toFixed(3));
   }
 
   // 1초 뒤 UI 화면을 전환하여 긴장감 유지
   setTimeout(() => {
-    finalScore.innerText = `${Math.floor(gameState.score)}점`;
-    finalHighscore.innerText = `${gameState.highscore}점`;
-    menuHighscore.innerText = gameState.highscore;
-    highscoreVal.innerText = gameState.highscore;
+    // 사망 원인에 따라 게임오버 스크린 타이틀 텍스트 분기 처리
+    const gameoverTitle = document.querySelector('#gameover-screen h2');
+    if (gameoverTitle) {
+      if (cause === 'fall') {
+        gameoverTitle.innerText = "길 아래로 떨어졌어요! 🕳️";
+        gameoverTitle.style.color = '#3498db'; // 낙사 블루 우울한 톤
+      } else {
+        gameoverTitle.innerText = "앗! 장애물에 부딪혔어요 😢";
+        gameoverTitle.style.color = '#ef5350'; // 충돌 레드 피격 톤
+      }
+    }
+
+    // 소수점 셋째 자리까지 고정밀 포맷팅 렌더링
+    finalScore.innerText = `${gameState.score.toFixed(3)}점`;
+    finalHighscore.innerText = `${gameState.highscore.toFixed(3)}점`;
+    menuHighscore.innerText = gameState.highscore.toFixed(3);
+    highscoreVal.innerText = gameState.highscore.toFixed(3);
 
     gameoverOverlay.classList.remove('hidden');
   }, 900);
@@ -1413,17 +1507,13 @@ function gameLoop() {
 
     // 달리기가 진행될수록 속도가 점진적으로 가속되어 짜릿함 극대화
     if (gameState.speed < gameState.maxSpeed) {
-      gameState.speed += 0.0007;
+      gameState.speed += 0.0022;
     }
 
     // 시간 비례 거리 점수 획득
     gameState.distanceScore += gameState.speed * 0.04;
-    const previousScore = Math.floor(gameState.score);
     gameState.score += gameState.speed * 0.04 * (gameState.doubleScoreTime > 0 ? 2 : 1);
-    
-    if (Math.floor(gameState.score) !== previousScore) {
-      scoreVal.innerText = Math.floor(gameState.score).toString();
-    }
+    scoreVal.innerText = gameState.score.toFixed(3);
 
     // 버프 타이머 업데이트
     if (gameState.doubleScoreTime > 0) {
@@ -1505,15 +1595,15 @@ function gameLoop() {
         let popupText = '';
 
         if (item.type === 'seed') {
-          earnedPoints = 10;
+          earnedPoints = 3;
           pColor = '#ffeb3b';
-          popupText = '+10';
+          popupText = '+3';
           sounds.playItem();
           spawnDustParticles(item.x + 12, item.y + 12, '#ffeb3b', 8);
         } else if (item.type === 'acorn') {
-          earnedPoints = 30;
+          earnedPoints = 8;
           pColor = '#ffb74d';
-          popupText = '+30';
+          popupText = '+8';
           sounds.playItem();
           spawnDustParticles(item.x + 12, item.y + 12, '#d35400', 12);
         } else if (item.type === 'golden') {
@@ -1530,7 +1620,7 @@ function gameLoop() {
         if (earnedPoints > 0) {
           const finalEarned = earnedPoints * (gameState.doubleScoreTime > 0 ? 2 : 1);
           gameState.score += finalEarned;
-          scoreVal.innerText = Math.floor(gameState.score).toString();
+          scoreVal.innerText = gameState.score.toFixed(3);
           
           const label = gameState.doubleScoreTime > 0 ? `+${finalEarned} (2X)` : popupText;
           scorePopups.push(new ScorePopup(label, player.x + 10, player.y - 10, '#f57f17'));
@@ -1645,8 +1735,8 @@ btnSound.addEventListener('click', (e) => {
 });
 
 // 초기화 시 로컬스토리지에서 랭킹을 가져와 출력
-highscoreVal.innerText = gameState.highscore;
-menuHighscore.innerText = gameState.highscore;
+highscoreVal.innerText = gameState.highscore.toFixed(3);
+menuHighscore.innerText = gameState.highscore.toFixed(3);
 
 // 루프 최초 실행
 requestAnimationFrame(gameLoop);

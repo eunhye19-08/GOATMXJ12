@@ -16,11 +16,11 @@
         <div class="hud-panel select-none">
           <div class="hud-item bg-white/95">
             <span>✨ 점수:</span>
-            <span id="score-val">0</span>
+            <span id="score-val">0.000</span>
           </div>
           <div class="hud-item bg-white/95">
             <span>🏆 최고:</span>
-            <span id="highscore-val">0</span>
+            <span id="highscore-val">0.000</span>
           </div>
           <!-- 더블 점수 활성화 버프 표시 -->
           <div id="double-score-indicator" class="hud-item hud-double-score hidden">
@@ -48,7 +48,7 @@
       <!-- 1. 메인 화면 오버레이 -->
       <div id="main-menu" class="ui-overlay">
         <h1 class="game-title">햄스터 숲속 러닝</h1>
-        <p class="text-emerald-700 font-medium mb-4">귀여운 햄스터와 함께 파스텔톤 숲속을 달려요!</p>
+        <p class="text-emerald-700 font-medium mb-2">귀여운 햄스터와 함께 파스텔톤 숲속을 달려요!</p>
         
         <!-- CSS로 그린 귀여운 햄스터 애니메이션 -->
         <div class="hamster-illustration">
@@ -61,13 +61,38 @@
           </div>
         </div>
 
-        <div class="text-sm text-emerald-800 font-semibold mb-2 bg-emerald-100/50 px-4 py-2 rounded-lg">
-          🏆 내 최고 기록: <span id="menu-highscore">0</span>점
+        <div class="text-xs text-emerald-800 font-semibold mb-2 bg-emerald-100/50 px-4 py-2 rounded-lg">
+          🏆 내 최고 기록: <span id="menu-highscore">0.000</span>점
+        </div>
+
+        <!-- 귀엽고 깔끔한 아이템 설명 영역 -->
+        <div class="item-guide-container">
+          <div class="item-guide-card">
+            <div class="guide-icon guide-icon-seed"></div>
+            <div class="item-info">
+              <div class="item-name">해바라기씨</div>
+              <div class="item-effect">+10.000점</div>
+            </div>
+          </div>
+          <div class="item-guide-card">
+            <div class="guide-icon guide-icon-acorn"></div>
+            <div class="item-info">
+              <div class="item-name">도토리</div>
+              <div class="item-effect">+30.000점</div>
+            </div>
+          </div>
+          <div class="item-guide-card">
+            <div class="guide-icon guide-icon-golden"></div>
+            <div class="item-info">
+              <div class="item-name">황금씨앗</div>
+              <div class="item-effect">점수 2배 (5초)</div>
+            </div>
+          </div>
         </div>
 
         <button id="btn-start" class="btn-game">게임 시작하기 🐹</button>
         
-        <p class="touch-hint text-slate-500 text-xs">
+        <p class="touch-hint text-slate-500 text-xs mt-2">
           PC: [스페이스바] 점프 / 모바일: [화면 터치] 점프
         </p>
       </div>
@@ -88,11 +113,11 @@
         <div class="my-4 bg-white/80 p-6 rounded-2xl border-2 border-emerald-100 shadow-sm max-w-sm w-full">
           <div class="flex justify-between items-center mb-3">
             <span class="text-slate-500 font-medium">이번 점수</span>
-            <span id="final-score" class="text-2xl font-bold text-emerald-700 font-game">0점</span>
+            <span id="final-score" class="text-2xl font-bold text-emerald-700 font-game">0.000점</span>
           </div>
           <div class="flex justify-between items-center border-t border-slate-100 pt-3">
             <span class="text-slate-500 font-medium">최고 점수</span>
-            <span id="final-highscore" class="text-xl font-bold text-amber-600 font-game">0점</span>
+            <span id="final-highscore" class="text-xl font-bold text-amber-600 font-game">0.000점</span>
           </div>
         </div>
 
