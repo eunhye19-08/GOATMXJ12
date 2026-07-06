@@ -1,0 +1,6 @@
+{
+  "name": "햄스터 숲속 러닝",
+  "description": "귀여운 햄스터와 함께하는 파스텔톤 숲속의 2D 횡스크롤 러닝 게임",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

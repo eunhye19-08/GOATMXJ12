@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>햄스터 숲속 러닝</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body class="bg-emerald-50">
+    <!-- 게임 전체 프레임 컨테이너 -->
+    <div id="game-container" class="game-container">
+      
+      <!-- 상단 HUD (실시간 정보 표시) -->
+      <div class="game-hud">
+        <!-- 스코어 패널 -->
+        <div class="hud-panel select-none">
+          <div class="hud-item bg-white/95">
+            <span>✨ 점수:</span>
+            <span id="score-val">0</span>
+          </div>
+          <div class="hud-item bg-white/95">
+            <span>🏆 최고:</span>
+            <span id="highscore-val">0</span>
+          </div>
+          <!-- 더블 점수 활성화 버프 표시 -->
+          <div id="double-score-indicator" class="hud-item hud-double-score hidden">
+            <span>🔥 점수 2배!</span>
+            <span id="double-score-timer">5.0s</span>
+          </div>
+        </div>
+
+        <!-- 컨트롤 패널 -->
+        <div class="hud-panel select-none">
+          <!-- 음소거 토글 버튼 -->
+          <button id="btn-sound" class="btn-mini" title="소리 켜기/끄기">
+            <span class="text-lg">🔊</span>
+          </button>
+          <!-- 일시정지 버튼 -->
+          <button id="btn-pause" class="btn-mini hidden" title="일시정지">
+            <span class="text-sm font-bold">⏸</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 게임 캔버스 -->
+      <canvas id="gameCanvas"></canvas>
+
+      <!-- 1. 메인 화면 오버레이 -->
+      <div id="main-menu" class="ui-overlay">
+        <h1 class="game-title">햄스터 숲속 러닝</h1>
+        <p class="text-emerald-700 font-medium mb-4">귀여운 햄스터와 함께 파스텔톤 숲속을 달려요!</p>
+        
+        <!-- CSS로 그린 귀여운 햄스터 애니메이션 -->
+        <div class="hamster-illustration">
+          <div class="hamster-face">
+            <div class="hamster-eye-left"></div>
+            <div class="hamster-eye-right"></div>
+            <div class="hamster-nose"></div>
+            <div class="hamster-cheek-left"></div>
+            <div class="hamster-cheek-right"></div>
+          </div>
+        </div>
+
+        <div class="text-sm text-emerald-800 font-semibold mb-2 bg-emerald-100/50 px-4 py-2 rounded-lg">
+          🏆 내 최고 기록: <span id="menu-highscore">0</span>점
+        </div>
+
+        <button id="btn-start" class="btn-game">게임 시작하기 🐹</button>
+        
+        <p class="touch-hint text-slate-500 text-xs">
+          PC: [스페이스바] 점프 / 모바일: [화면 터치] 점프
+        </p>
+      </div>
+
+      <!-- 2. 게임 일시정지 화면 오버레이 -->
+      <div id="pause-screen" class="ui-overlay hidden">
+        <h2 class="game-title text-2xl mb-4">일시정지됨 💤</h2>
+        <p class="text-emerald-700 mb-6">햄스터가 잠시 해바라기씨를 보며 쉬고 있습니다.</p>
+        <button id="btn-resume" class="btn-game">계속 달리기 🐹</button>
+      </div>
+
+      <!-- 3. 게임 오버 화면 오버레이 -->
+      <div id="gameover-screen" class="ui-overlay hidden">
+        <h2 class="game-title text-red-500" style="text-shadow: 0 4px 0px #ffebee, 0 8px 12px rgba(239, 83, 80, 0.2)">
+          앗! 부딪혔어요 😢
+        </h2>
+        
+        <div class="my-4 bg-white/80 p-6 rounded-2xl border-2 border-emerald-100 shadow-sm max-w-sm w-full">
+          <div class="flex justify-between items-center mb-3">
+            <span class="text-slate-500 font-medium">이번 점수</span>
+            <span id="final-score" class="text-2xl font-bold text-emerald-700 font-game">0점</span>
+          </div>
+          <div class="flex justify-between items-center border-t border-slate-100 pt-3">
+            <span class="text-slate-500 font-medium">최고 점수</span>
+            <span id="final-highscore" class="text-xl font-bold text-amber-600 font-game">0점</span>
+          </div>
+        </div>
+
+        <button id="btn-restart" class="btn-game">다시 도전하기 🏃‍♂️</button>
+        <p class="touch-hint text-slate-400 text-xs mt-4">
+          다시 달려 볼까요? 숲속엔 더 많은 간식이 있어요!
+        </p>
+      </div>
+
+    </div>
+
+    <!-- 픽셀 완성형 게임 스크립트 연결 -->
+    <script type="module" src="./script.js"></script>
+  </body>
+</html>
